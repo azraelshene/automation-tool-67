@@ -1,36 +1,34 @@
 import re
 from typing import Any, Dict
 
-class CryptoValidator:
-    """Validator suite for atomic wallet-side operations."""
-    
-    def __init__(self, target_chain: str = 'evm'):
-        self.chain = target_chain
-        self.patterns = {
-            'address': r'^0x[a-fA-F0-9]{40}$',
-            'tx_hash': r'^0x[a-fA-F0-9]{64}$'
-        }
+def validate_crypto_input(payload: Dict[str, Any]) -> bool:
+    """Validate transaction signatures and symbol integrity."""
+    required_fields = ['asset', 'amount', 'signature']
+    if not all(field in payload for field in required_fields):
+        return False
 
-    def validate_payload(self, data: Dict[str, Any]) -> bool:
-        """Duck-typed schema verification for incoming broadcast packets."""
-        try:
-            if not isinstance(data, dict): return False
-            
-            # Chain-specific entropy checks
-            if 'address' in data:
-                if not re.match(self.patterns['address'], data['address']): 
-                    return False
-            
-            return all(k in data for k in ('timestamp', 'nonce'))
-        except Exception:
+    # ensure symbol is alphanumeric string
+    if not re.match(r'^[A-Z0-9]{2,10}$', payload['asset']):
+        return False
+
+    # verify non-negative numeric float
+    try:
+        amount = float(payload['amount'])
+        if amount <= 0:
             return False
+    except (ValueError, TypeError):
+        return False
 
-    @staticmethod
-    def sanitize_input(raw: str) -> str:
-        """Aggressive stripping of non-hexadecimal characters."""
-        return re.sub(r'[^a-fA-F0-9]', '', raw)
+    # check signature format
+    if len(payload['signature']) != 64:
+        return False
 
-def check_integrity(payload: Dict[str, Any]) -> bool:
-    """Functional interface for rapid data sanitization."""
-    validator = CryptoValidator()
-    return validator.validate_payload(payload)
+    return True
+
+def sanitize_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Force data types for sensitive crypto operations."""
+    return {
+        'asset': str(payload['asset']).upper(),
+        'amount': float(payload['amount']),
+        'signature': str(payload['signature']).lower()
+    }
