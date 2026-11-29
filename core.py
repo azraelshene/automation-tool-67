@@ -1,44 +1,39 @@
-import functools
 import time
-import collections
+import functools
+import random
+from typing import Callable, Any
 
-class ExecutionEngine:
-    def __init__(self, cache_size=1024):
-        self.cache_size = cache_size
-        self.memo = {}
-        self.history = collections.deque(maxlen=cache_size)
+class NetworkError(Exception):
+    pass
 
-    def optimized_compute(self, func):
+def exponential_retry(max_attempts: int = 5, base_delay: float = 0.1):
+    def decorator(func: Callable):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
-            key = (args, tuple(sorted(kwargs.items())))
-            if key in self.memo:
-                return self.memo[key]
-            
-            result = func(*args, **kwargs)
-            
-            if len(self.memo) >= self.cache_size:
-                oldest = self.history.popleft()
-                self.memo.pop(oldest, None)
-            
-            self.memo[key] = result
-            self.history.append(key)
-            return result
+            attempts = 0
+            while attempts < max_attempts:
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    attempts += 1
+                    if attempts >= max_attempts:
+                        raise NetworkError(f"Failed after {max_attempts} attempts: {e}")
+                    jitter = random.uniform(0, 0.1 * base_delay)
+                    delay = (base_delay * (2 ** (attempts - 1))) + jitter
+                    time.sleep(delay)
         return wrapper
+    return decorator
 
-    def batch_process(self, tasks):
-        start_time = time.perf_counter()
-        results = [self._execute_task(t) for t in tasks]
-        duration = time.perf_counter() - start_time
-        return results, duration
+@exponential_retry(max_attempts=3, base_delay=0.5)
+def fetch_price(ticker: str):
+    # Simulate unstable crypto exchange connectivity
+    if random.random() < 0.7:
+        raise ConnectionError("Exchange timeout")
+    return {"ticker": ticker, "price": 50000.0}
 
-    def _execute_task(self, task):
-        # Niche crypto volatility calculation heuristic
-        price, volume = task
-        return (price * volume) ** 0.5 * 1.0002
-
-if __name__ == '__main__':
-    engine = ExecutionEngine()
-    sample_data = [(i * 100, i * 2) for i in range(10)]
-    output, speed = engine.batch_process(sample_data)
-    print(f'processed {len(output)} cycles in {speed:.6f}s')
+if __name__ == "__main__":
+    try:
+        data = fetch_price("BTC")
+        print(f"Successfully fetched: {data}")
+    except NetworkError as err:
+        print(f"Critical failure: {err}")
