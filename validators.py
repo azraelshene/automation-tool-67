@@ -1,34 +1,36 @@
 import re
-from typing import Any, Dict
 
-def validate_crypto_input(payload: Dict[str, Any]) -> bool:
-    """Validate transaction signatures and symbol integrity."""
-    required_fields = ['asset', 'amount', 'signature']
-    if not all(field in payload for field in required_fields):
-        return False
+class ValidationError(Exception):
+    pass
 
-    # ensure symbol is alphanumeric string
-    if not re.match(r'^[A-Z0-9]{2,10}$', payload['asset']):
-        return False
+class CryptoValidator:
+    def __init__(self, allowed_symbols=None):
+        self.allowed_symbols = allowed_symbols or {'BTC', 'ETH', 'SOL', 'DOT'}
 
-    # verify non-negative numeric float
-    try:
-        amount = float(payload['amount'])
-        if amount <= 0:
-            return False
-    except (ValueError, TypeError):
-        return False
+    def sanitize_input(self, data: dict):
+        if not isinstance(data, dict):
+            raise ValidationError("Payload must be a dictionary")
+        
+        symbol = data.get('symbol', '').upper()
+        amount = data.get('amount', 0)
 
-    # check signature format
-    if len(payload['signature']) != 64:
-        return False
+        if symbol not in self.allowed_symbols:
+            raise ValidationError(f"Unsupported asset: {symbol}")
+        
+        if not isinstance(amount, (int, float)) or amount <= 0:
+            raise ValidationError("Amount must be a positive number")
+            
+        return {
+            "symbol": symbol,
+            "amount": float(amount),
+            "timestamp": data.get('ts', 0)
+        }
 
-    return True
-
-def sanitize_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Force data types for sensitive crypto operations."""
-    return {
-        'asset': str(payload['asset']).upper(),
-        'amount': float(payload['amount']),
-        'signature': str(payload['signature']).lower()
-    }
+def validate_stream(generator):
+    validator = CryptoValidator()
+    for item in generator:
+        try:
+            yield validator.sanitize_input(item)
+        except ValidationError as e:
+            print(f"[!] Filtering malformed signal: {e}")
+            continue
