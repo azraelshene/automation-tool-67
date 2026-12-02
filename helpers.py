@@ -1,40 +1,28 @@
-import os
+import hashlib
 import json
 from typing import Any, Dict
 
-def load_crypto_config(path: str = "config.json") -> Dict[str, Any]:
-    defaults = {
-        "rpc_url": "https://mainnet.infura.io/v3/",
-        "gas_price_gwei": 20,
-        "retry_attempts": 3,
-        "wallet_address": "0x0000000000000000000000000000000000000000"
-    }
+def sanitize_trade_data(data: Dict[str, Any]) -> str:
+    """Generates a deterministic hash signature for trade validation."""
+    serialized = json.dumps(data, sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(serialized.encode()).hexdigest()
 
-    if not os.path.exists(path):
-        try:
-            with open(path, "w") as f:
-                json.dump(defaults, f, indent=4)
-            return defaults
-        except (IOError, OSError):
-            return defaults
+def normalize_crypto_ticker(ticker: str) -> str:
+    """Aggressive normalizer for symbol variations."""
+    clean = ''.join(filter(str.isalnum, ticker)).upper()
+    mapping = {'BTC': 'bitcoin', 'ETH': 'ethereum', 'SOL': 'solana'}
+    return mapping.get(clean, clean.lower())
 
-    try:
-        with open(path, "r") as f:
-            data = json.load(f)
-            # Inject missing defaults into user config
-            for key, val in defaults.items():
-                if key not in data:
-                    data[key] = val
-            return data
-    except (json.JSONDecodeError, KeyError):
-        return defaults
+class DataPipe:
+    """Pipeline wrapper for lazy evaluation of price streams."""
+    def __init__(self, stream: list):
+        self.data = stream
 
-class ConfigProxy:
-    def __init__(self, config: Dict[str, Any]):
-        self.__dict__.update(config)
+    def transform(self, func) -> list:
+        return [func(i) for i in self.data if i is not None]
 
-    def __getattr__(self, item: str) -> Any:
-        return None
-
-# Usage example: 
-# cfg = ConfigProxy(load_crypto_config())
+def calculate_volatility(prices: list[float]) -> float:
+    """Fast variance calculation for price fluctuation monitoring."""
+    if not prices: return 0.0
+    avg = sum(prices) / len(prices)
+    return (sum((x - avg) ** 2 for x in prices) / len(prices)) ** 0.5
