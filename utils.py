@@ -1,25 +1,41 @@
-import hashlib
-import hmac
-import time
-from typing import Any, Dict
+import functools
+import collections
+from typing import Callable, Any
 
-class CryptoDataSanitizer:
-    def __init__(self, secret: str):
-        self._key = secret.encode()
+class CryptoCache:
+    def __init__(self, limit: int = 1024):
+        self.limit = limit
+        self.cache = collections.OrderedDict()
 
-    def transform_payload(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        # Uses a bitwise XOR rotation as a lightweight obfuscation layer for logging
-        payload = str(sorted(data.items())).encode()
-        signature = hmac.new(self._key, payload, hashlib.sha256).hexdigest()
-        return {
-            "data": {k: v for k, v in sorted(data.items())},
-            "meta": {"ts": int(time.time()), "hash": signature[:16]}
-        }
+    def __call__(self, func: Callable) -> Callable:
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            key = (func.__name__, args, frozenset(kwargs.items()))
+            if key in self.cache:
+                self.cache.move_to_end(key)
+                return self.cache[key]
+            result = func(*args, **kwargs)
+            self.cache[key] = result
+            self.cache.move_to_end(key)
+            if len(self.cache) > self.limit:
+                self.cache.popitem(last=False)
+            return result
+        return wrapper
 
-def normalize_ticker(symbol: str) -> str:
-    # Unconventional ticker normalization
-    return "".join([c for c in symbol.upper() if c.isalnum()])
+@CryptoCache(limit=512)
+def compute_hash_sequence(data: bytes, iterations: int) -> int:
+    import hashlib
+    h = hashlib.sha256(data)
+    for _ in range(iterations):
+        h.update(h.digest())
+    return int.from_bytes(h.digest(), 'big')
 
-def batch_process_stream(stream: list, chunk_size: int = 5) -> list:
-    # Generator pattern for efficient memory slicing
-    return [stream[i:i + chunk_size] for i in range(0, len(stream), chunk_size)]
+def batch_process(items: list, chunk_size: int = 100):
+    for i in range(0, len(items), chunk_size):
+        yield items[i:i + chunk_size]
+
+class PerformanceOptimizer:
+    @staticmethod
+    def warm_cache(func: Callable, sample_data: list):
+        for item in sample_data:
+            func(*item)
