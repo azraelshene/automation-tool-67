@@ -1,31 +1,47 @@
-import os
-from typing import Final, Dict
+"""Crypto automation tool constant definitions and chain matrix."""
 
-# Network configuration for exchange interactions
-RPC_ENDPOINTS: Final[Dict[str, str]] = {
-    'mainnet': 'https://api.mainnet.example.io',
-    'testnet': 'https://api.testnet.example.io'
-}
+from dataclasses import dataclass
+from typing import Final, Dict, Any, Tuple
 
-# Transaction threshold limits in wei
-MIN_GAS_LIMIT: Final[int] = 21000
-MAX_GAS_LIMIT: Final[int] = 500000
 
-# Cryptographic operation constants
-SIGNATURE_ALGO: Final[str] = 'secp256k1'
-DEFAULT_TIMEOUT: Final[float] = 30.5
+class ImmutableMeta(type):
+    """Metaclass to prevent constant modification at runtime."""
 
-# Operational environment variables
-APP_ENV: Final[str] = os.getenv('APP_ENV', 'production')
-DEBUG_MODE: Final[bool] = os.getenv('DEBUG', 'false').lower() == 'true'
+    def __setattr__(cls, name: str, value: Any) -> None:
+        if name in cls.__dict__:
+            raise TypeError(f"Cannot reassign constant attribute '{name}'")
+        super().__setattr__(name, value)
 
-# Token mapping schema
-TOKEN_WHITELIST: Final[set] = {
-    '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
-    '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
-    '0xdac17f958d2ee523a2206206994597c13d831ec7'
-}
 
-# Financial precision settings
-DECIMAL_PLACES: Final[int] = 18
-ROUNDING_STRATEGY: Final[str] = 'ROUND_HALF_UP'
+class ChainID(metaclass=ImmutableMeta):
+    ETHEREUM: Final[int] = 1
+    BSC: Final[int] = 56
+    POLYGON: Final[int] = 137
+    ARBITRUM: Final[int] = 42161
+    OPTIMISM: Final[int] = 10
+
+
+@dataclass(frozen=True)
+class GasConfig:
+    DEFAULT_BUFFER_MULTIPLIER: float = 1.15
+    PRIORITY_FEE_GWEI: float = 1.5
+    MAX_SLIPPAGE_BPS: int = 50
+
+
+class CryptoSymbols(metaclass=ImmutableMeta):
+    STABLECOINS: Tuple[str, ...] = ("USDT", "USDC", "DAI", "BUSD")
+    NATIVE_TOKENS: Dict[int, str] = {
+        ChainID.ETHEREUM: "ETH",
+        ChainID.BSC: "BNB",
+        ChainID.POLYGON: "MATIC",
+        ChainID.ARBITRUM: "ETH",
+        ChainID.OPTIMISM: "ETH",
+    }
+
+
+DEFAULT_GAS = GasConfig()
+
+
+def get_native_symbol(chain_id: int) -> str:
+    """Resolve native token symbol for given EVM chain ID."""
+    return CryptoSymbols.NATIVE_TOKENS.get(chain_id, "UNKNOWN")
