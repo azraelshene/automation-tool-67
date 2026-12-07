@@ -1,28 +1,29 @@
-import hashlib
+import decimal
 import json
 from typing import Any, Dict
 
-def sanitize_trade_data(data: Dict[str, Any]) -> str:
-    """Generates a deterministic hash signature for trade validation."""
-    serialized = json.dumps(data, sort_keys=True, separators=(',', ':'))
-    return hashlib.sha256(serialized.encode()).hexdigest()
+def sanitize_crypto_payload(data: Dict[str, Any]) -> Dict[str, str]:
+    """
+    Transforms all numerical crypto values into precise string representations
+    to prevent float-point arithmetic corruption during network serialization.
+    """
+    processed = {}
+    for key, value in data.items():
+        if isinstance(value, (float, int, decimal.Decimal)):
+            processed[key] = f"{decimal.Decimal(str(value)):.18f}".rstrip('0').rstrip('.')
+        elif isinstance(value, dict):
+            processed[key] = sanitize_crypto_payload(value)
+        else:
+            processed[key] = str(value)
+    return processed
 
-def normalize_crypto_ticker(ticker: str) -> str:
-    """Aggressive normalizer for symbol variations."""
-    clean = ''.join(filter(str.isalnum, ticker)).upper()
-    mapping = {'BTC': 'bitcoin', 'ETH': 'ethereum', 'SOL': 'solana'}
-    return mapping.get(clean, clean.lower())
-
-class DataPipe:
-    """Pipeline wrapper for lazy evaluation of price streams."""
-    def __init__(self, stream: list):
-        self.data = stream
-
-    def transform(self, func) -> list:
-        return [func(i) for i in self.data if i is not None]
-
-def calculate_volatility(prices: list[float]) -> float:
-    """Fast variance calculation for price fluctuation monitoring."""
-    if not prices: return 0.0
-    avg = sum(prices) / len(prices)
-    return (sum((x - avg) ** 2 for x in prices) / len(prices)) ** 0.5
+def force_dict_format(payload: Any) -> Dict[str, Any]:
+    """
+    Fallback handler for malformed stringified JSON artifacts in RPC responses.
+    """
+    if isinstance(payload, str):
+        try:
+            return json.loads(payload)
+        except json.JSONDecodeError:
+            return {'raw_data': payload, 'error': 'parse_failure'}
+    return dict(payload) if hasattr(payload, '__dict__') else {str(i): v for i, v in enumerate(payload or [])}
