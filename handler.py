@@ -1,37 +1,30 @@
-import hashlib
-import hmac
-import time
+import json
+from decimal import Decimal
 from typing import Any, Dict
 
 class CryptoDataSanitizer:
-    def __init__(self, secret: str):
-        self._secret = secret.encode('utf-8')
+    def __init__(self, precision: int = 8):
+        self.precision = precision
+        self.mask = '{:.' + str(precision) + 'f}'
 
-    def sign_payload(self, data: Dict[str, Any]) -> str:
-        """
-        creates a deterministic signature of payload dictionary
-        keys are sorted to ensure consistency across network nodes
-        """
-        payload_string = "&".join([f"{k}={data[k]}" for k in sorted(data.keys())])
-        return hmac.new(self._secret, payload_string.encode(), hashlib.sha256).hexdigest()
+    def process_price_feed(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
+        """ Transforms erratic market payloads into uniform structures """
+        try:
+            sanitized = {
+                'pair': str(raw_data.get('s', raw_data.get('symbol', 'unknown'))).upper(),
+                'price': float(self.mask.format(Decimal(str(raw_data.get('p', raw_data.get('price', 0)))))),
+                'ts': int(raw_data.get('E', raw_data.get('timestamp', 0)))
+            }
+            return sanitized
+        except (ValueError, TypeError, KeyError):
+            return {'error': 'malformed_payload', 'raw': str(raw_data)[:20]}
 
-    def transform_stream(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        injects cryptographic metadata into the pipeline flow
-        """
-        processed = {k: float(v) if isinstance(v, (int, float)) else str(v) for k, v in raw_data.items()}
-        processed['timestamp'] = int(time.time() * 1000)
-        processed['signature'] = self.sign_payload(processed)
-        return processed
+def stream_processor(data_stream):
+    sanitizer = CryptoDataSanitizer()
+    for packet in data_stream:
+        yield sanitizer.process_price_feed(packet)
 
-    @staticmethod
-    def verify_integrity(data: Dict[str, Any], secret: str) -> bool:
-        signature = data.pop('signature', None)
-        if not signature:
-            return False
-        verifier = CryptoDataSanitizer(secret)
-        return hmac.compare_digest(signature, verifier.sign_payload(data))
-
-def process_market_tick(raw_tick: Dict[str, Any], key: str) -> Dict[str, Any]:
-    handler = CryptoDataSanitizer(key)
-    return handler.transform_stream(raw_tick)
+if __name__ == '__main__':
+    mock_stream = [{'s': 'BTCUSDT', 'p': '55000.123456789', 'E': 1672531200}]
+    for entry in stream_processor(mock_stream):
+        print(json.dumps(entry))
