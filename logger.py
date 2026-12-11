@@ -3,29 +3,30 @@ from logging.handlers import RotatingFileHandler
 import sys
 import os
 
-def get_crypto_logger(name='automation-tool-67', log_file='crypto_ops.log'):
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.DEBUG)
-
-    if not logger.handlers:
+class CryptoLogger:
+    def __init__(self, name='automation-tool-67', log_file='crypto_ops.log'):
+        self.logger = logging.getLogger(name)
+        self.logger.setLevel(logging.DEBUG)
+        
         formatter = logging.Formatter(
-            '%(asctime)s | %(levelname)-8s | %(process)d | %(message)s',
-            datefmt='%Y-%m-%d %H:%M:%S'
+            '%(asctime)s | %(levelname)-8s | [%(filename)s:%(lineno)d] | %(message)s'
         )
 
+        console_handler = logging.StreamHandler(sys.stdout)
+        console_handler.setFormatter(formatter)
+        
         file_handler = RotatingFileHandler(
-            log_file,
-            maxBytes=5 * 1024 * 1024,
+            log_file, 
+            maxBytes=5*1024*1024, 
             backupCount=3
         )
         file_handler.setFormatter(formatter)
 
-        console_handler = logging.StreamHandler(sys.stdout)
-        console_handler.setFormatter(formatter)
+        self.logger.addHandler(console_handler)
+        self.logger.addHandler(file_handler)
 
-        logger.addHandler(file_handler)
-        logger.addHandler(console_handler)
+    def get_logger(self):
+        return self.logger
 
-    return logger
-
-log = get_crypto_logger()
+# Singleton-ish instance for global usage
+setup_logger = CryptoLogger().get_logger()
