@@ -1,17 +1,20 @@
-# automation-tool-67
+# Automation Tool 67
 
-`automation-tool-67` is a high-performance Python framework designed for asynchronous crypto market interaction and algorithmic order execution. It provides developers with a robust backbone to interface directly with exchange APIs while managing volatile market conditions through low-latency state tracking.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 
-### Features
+Automation Tool 67 is a high-performance Python utility engineered for automated cryptocurrency portfolio rebalancing and DEX arbitrage execution. It interfaces directly with major node providers to monitor mempools and execute high-frequency transactions with minimal slippage.
 
-*   **Asynchronous Engine:** Utilizes `asyncio` and `aiohttp` for non-blocking concurrent order placement and real-time market data ingestion.
-*   **Rate-Limit Handling:** Intelligent request queuing mechanism that dynamically adjusts to exchange-specific weight limits to prevent API bans.
-*   **Multi-Exchange Support:** Unified data normalization layer for Binance, Bybit, and OKX WebSocket feeds.
-*   **Custom Strategy Hooks:** Modular architecture allowing for the injection of bespoke technical analysis indicators via a standardized interface.
+## Features
 
-### Installation
+- **Multi-DEX Arbitrage Scanner:** Continuously scans Uniswap V3, SushiSwap, and PancakeSwap liquidity pools for profitable price discrepancies.
+- **Dynamic Gas Optimizer:** Calculates real-time BaseFee and Priority Fee thresholds to ensure rapid transaction inclusion without overpaying.
+- **Automated Portfolio Rebalancing:** Executes scheduled asset reallocation based on custom risk parameters and target allocation weights.
+- **Telegram Alert Integration:** Dispatches instant execution reports, profit/loss metrics, and critical error warnings directly to your mobile device.
 
-Ensure you have Python 3.10+ installed. Clone the repository and install the required dependencies:
+## Installation
+
+Ensure you have Python 3.10 or higher installed on your system. Clone the repository and install the required dependencies:
 
 ```bash
 git clone https://github.com/Developer/automation-tool-67.git
@@ -19,30 +22,33 @@ cd automation-tool-67
 pip install -r requirements.txt
 ```
 
-### Basic Usage
+Create a `.env` file in the root directory and configure your credentials:
 
-Configure your API keys in the `.env` file, then initialize the bot to begin tracking a specific trading pair:
-
-```python
-from automation import Client, Strategy
-
-# Initialize the engine
-client = Client(api_key='YOUR_KEY', api_secret='YOUR_SECRET')
-
-# Define a simple execution loop
-async def run():
-    market = await client.get_ticker("BTC/USDT")
-    if market.price < 60000:
-        await client.place_order(symbol="BTC/USDT", side="buy", quantity=0.01)
-
-if __name__ == "__main__":
-    import asyncio
-    asyncio.run(run())
+```env
+RPC_ENDPOINT=https://eth-mainnet.g.alchemy.com/v2/YOUR_API_KEY
+PRIVATE_KEY=your_wallet_private_key_here
+TELEGRAM_BOT_TOKEN=your_telegram_bot_token
+TELEGRAM_CHAT_ID=your_chat_id
 ```
 
-### Security Disclaimer
-This tool is for educational and experimental purposes only. Ensure your API keys have "Withdrawal" permissions disabled at all times. The developer is not responsible for any financial losses resulting from the use of this software.
+## Basic Usage
 
----
+To run the tool in arbitrage scanning mode with dry-run enabled (safe mode for testing strategies without executing live trades), use the following command:
 
-![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
+```bash
+python main.py --strategy arbitrage --dry-run
+```
+
+To execute live portfolio rebalancing using your defined configuration file:
+
+```bash
+python main.py --strategy rebalance --config config/portfolio.json
+```
+
+## Disclaimer
+
+This software is for educational and operational automation purposes. Use at your own risk. Cryptocurrency trading involves substantial risk of loss and is not suitable for every investor.
+
+## License
+
+Distributed under the MIT License. See `LICENSE` for more information.
