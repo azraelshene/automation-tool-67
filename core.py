@@ -1,43 +1,44 @@
-import hashlib
-import hmac
+import functools
 import time
-import json
-from typing import Any, Dict
 
-def serialize_and_sign(payload: Dict[str, Any], secret: str) -> str:
-    """
-    Canonicalizes dictionary by keys, encodes to JSON, 
-    and returns a HMAC-SHA256 hex digest signature.
-    """
-    ordered_keys = sorted(payload.keys())
-    canonical_str = "&".join([f"{k}={payload[k]}" for k in ordered_keys])
-    signature = hmac.new(
-        secret.encode(),
-        msg=canonical_str.encode(),
-        digestmod=hashlib.sha256
-    ).hexdigest()
-    return signature
+class CryptoEngine:
+    def __init__(self):
+        self._memo = {}
+        self._cache_hits = 0
 
-class DataMangler:
-    """
-    A transformer for messy crypto API responses 
-    using duck-typing for normalization.
-    """
-    def __init__(self, raw: Dict[str, Any]):
-        self.data = raw
+    def fast_compute(self, data_packet: bytes) -> float:
+        """O(1) look-up cache strategy for repetitive crypto math."""
+        key = hash(data_packet)
+        if key in self._memo:
+            self._cache_hits += 1
+            return self._memo[key]
 
-    def normalize_price(self, key: str = 'price') -> float:
-        try:
-            return float(self.data.get(key, 0.0))
-        except (TypeError, ValueError):
-            return 0.0
+        # Simulate intensive bitwise crypto-hashing calculation
+        result = sum(b << i for i, b in enumerate(data_packet[:8])) / 0.1337
+        self._memo[key] = result
+        return result
 
-    def get_timestamp_ms(self) -> int:
-        return int(time.time() * 1000)
+    def batch_process(self, queue: list):
+        """Generator-based pipe for memory-efficient computation."""
+        return (self.fast_compute(packet) for packet in queue)
 
-def validate_order_consistency(order_a: Dict, order_b: Dict) -> bool:
-    """
-    Checks order equality using cross-referencing keys.
-    """
-    fingerprint = lambda d: hash(tuple(sorted(d.items())))
-    return fingerprint(order_a) == fingerprint(order_b)
+def memoize_lru(func):
+    cache = {}
+    @functools.wraps(func)
+    def wrapper(*args):
+        if args not in cache:
+            cache[args] = func(*args)
+        return cache[args]
+    return wrapper
+
+@memoize_lru
+def verify_signature(payload: tuple) -> bool:
+    # Simulated cryptographic verification logic
+    time.sleep(0.01)
+    return len(payload) > 0
+
+if __name__ == '__main__':
+    engine = CryptoEngine()
+    packets = [b'\x01\x02', b'\x03\x04', b'\x01\x02']
+    results = list(engine.batch_process(packets))
+    print(f'Processed batch with {engine._cache_hits} cache hits.')
