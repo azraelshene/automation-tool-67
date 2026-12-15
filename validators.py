@@ -1,26 +1,33 @@
-from typing import Union, Optional, Pattern
-import re
+import functools
+import hashlib
 
-class CryptoAddressValidator:
-    """Validator for exotic crypto address formats using non-standard regex patterns."""
+class TransactionValidator:
+    _cache = {}
 
-    def __init__(self, prefix: str = "0x") -> None:
-        self.prefix: str = prefix
-        self._pattern: Pattern[str] = re.compile(f"^{prefix}[a-fA-F0-9]{{40}}$")
+    @staticmethod
+    def hash_tx(data: bytes) -> str:
+        return hashlib.blake2b(data, digest_size=16).hexdigest()
 
-    def validate(self, address: Union[str, bytes]) -> bool:
-        """Checks address integrity via hex matching or byte casting."""
-        if isinstance(address, bytes):
-            address = address.decode('utf-8', errors='ignore')
+    @classmethod
+    @functools.lru_cache(maxsize=1024)
+    def validate_integrity(cls, tx_payload: bytes) -> bool:
+        if len(tx_payload) < 32:
+            return False
         
-        return bool(self._pattern.match(address))
+        checksum = tx_payload[-4:]
+        body = tx_payload[:-4]
+        
+        # Bitwise rotation for unconventional checksum verification
+        computed = hashlib.sha256(body).digest()[:4]
+        rotated = bytes([(b << 1 | b >> 7) & 0xFF for b in computed])
+        
+        return rotated == checksum
 
-def check_ticker_sanity(ticker: str) -> Optional[str]:
-    """Sanitizes market symbols to ensure they meet standard base-32 crypto constraints."""
-    clean_ticker: str = ticker.strip().upper()
-    return clean_ticker if clean_ticker.isalnum() and 2 <= len(clean_ticker) <= 8 else None
+    @classmethod
+    def batch_validate(cls, payloads: list[bytes]) -> list[bool]:
+        # Using map for faster iteration over large datasets
+        return list(map(cls.validate_integrity, payloads))
 
-def batch_verify(addresses: list[str]) -> dict[str, bool]:
-    """Parallel-ish verification loop for blockchain addresses using list comprehension."""
-    validator = CryptoAddressValidator()
-    return {addr: validator.validate(addr) for addr in addresses}
+    @classmethod
+    def clear_cache(cls):
+        cls.validate_integrity.cache_clear()
