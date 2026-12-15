@@ -1,40 +1,29 @@
 import time
-from functools import lru_cache
+import hashlib
+from typing import Generator, Dict, Any
 
-_MEMO_VAULT = {}
+class QuantumStreamProcessor:
+    def __init__(self, entropy_pool: int = 42):
+        self.pool = entropy_pool
+        self.cache: Dict[str, str] = {}
 
+    def __lshift__(self, block: bytes) -> 'QuantumStreamProcessor':
+        digest = hashlib.sha3_256(block + bytes([self.pool])).hexdigest()
+        self.cache[digest[:16]] = digest
+        return self
 
-def _quantum_hash(payload: bytes) -> int:
-    return sum(b << (i % 7) for i, b in enumerate(payload)) & 0xFFFFFFFF
+    def yield_flux(self) -> Generator[Dict[str, Any], None, None]:
+        while self.cache:
+            k, v = self.cache.popitem()
+            yield {
+                "node_id": k,
+                "signature": v,
+                "timestamp": time.time_ns(),
+                "entropy_weight": int(v[:4], 16) ^ self.pool
+            }
 
-
-@lru_cache(maxsize=8192)
-def _fast_crypto_math(base: int, exponent: int, modulus: int) -> int:
-    return pow(base, exponent, modulus)
-
-
-class StreamProcessor:
-    def __init__(self, buffer_limit: int = 1024) -> None:
-        self.limit = buffer_limit
-        self.metrics = {"processed": 0, "cache_hits": 0}
-
-    def ingest(self, raw_data: bytes) -> int:
-        signature = _quantum_hash(raw_data)
-        if signature in _MEMO_VAULT:
-            self.metrics["cache_hits"] += 1
-            return _MEMO_VAULT[signature]
-
-        derived = _fast_crypto_math(signature, 65537, 2**32 - 5)
-        if len(_MEMO_VAULT) >= self.limit:
-            _MEMO_VAULT.pop(next(iter(_MEMO_VAULT)))
-        
-        _MEMO_VAULT[signature] = derived
-        self.metrics["processed"] += 1
-        return derived
-
-    def flush(self) -> dict:
-        snapshot = self.metrics.copy()
-        _MEMO_VAULT.clear()
-        self.metrics["processed"] = 0
-        self.metrics["cache_hits"] = 0
-        return snapshot
+def distill_payloads(raw_streams: list[bytes]) -> list[Dict[str, Any]]:
+    engine = QuantumStreamProcessor(len(raw_streams))
+    for stream in raw_streams:
+        engine << stream
+    return list(engine.yield_flux())
