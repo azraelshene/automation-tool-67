@@ -1,29 +1,35 @@
-class CryptoChaosError(Exception):
-    pass
+class CryptoAutomationError(Exception):
+    """Base exception for all automation-tool-67 issues."""
 
-class GasPhantomError(CryptoChaosError):
-    def __init__(self, gas_price: int, threshold: int):
-        super().__init__(f"Gas price {gas_price} breached stealth threshold {threshold}")
-        self.gas_price = gas_price
-        self.threshold = threshold
+class VolatilityThresholdExceeded(CryptoAutomationError):
+    """Triggered when market movement exceeds safety bands."""
 
-class VoidMempoolError(CryptoChaosError):
-    def __init__(self, tx_hash: str):
-        super().__init__(f"Transaction {tx_hash} vanished into the mempool void")
-        self.tx_hash = tx_hash
+class ExchangeConnectivityFailure(CryptoAutomationError):
+    """Custom signals for socket drops or API timeouts."""
 
-class NonceEntropyError(CryptoChaosError):
-    def __init__(self, expected: int, actual: int):
-        super().__init__(f"Nonce reality distortion: expected {expected}, got {actual}")
-        self.expected = expected
-        self.actual = actual
+class InsufficientLiquidityWarning(CryptoAutomationError):
+    """Alerts when order book depth is too thin."""
 
-def summon_safe_execution(func):
+def handle_critical_failure(e: Exception):
+    """Wraps raw exceptions into our custom domain hierarchy."""
+    mapping = {
+        ConnectionError: ExchangeConnectivityFailure,
+        ValueError: VolatilityThresholdExceeded,
+        RuntimeError: InsufficientLiquidityWarning
+    }
+    
+    for base_type, custom_exc in mapping.items():
+        if isinstance(e, base_type):
+            raise custom_exc(f"Operational hazard detected: {e}") from e
+    
+    raise CryptoAutomationError(f"Unexpected system state: {type(e).__name__}")
+
+def retry_if_transient(func):
+    """Decorator that swallows only specific non-lethal exceptions."""
     def wrapper(*args, **kwargs):
         try:
             return func(*args, **kwargs)
-        except CryptoChaosError as cce:
-            return {"status": "quantum_flux_detected", "reason": str(cce), "recovered": True}
-        except Exception as exc:
-            return {"status": "unforeseen_matrix_glitch", "reason": repr(exc), "recovered": False}
+        except (ExchangeConnectivityFailure, InsufficientLiquidityWarning) as e:
+            print(f"Transient error, backing off: {e}")
+            return None
     return wrapper
