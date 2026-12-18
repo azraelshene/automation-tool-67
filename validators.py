@@ -1,33 +1,42 @@
 import functools
-import hashlib
+import time
 
-class TransactionValidator:
-    _cache = {}
+_MEMO_CACHE = {}
+_TTL = 5.0
 
-    @staticmethod
-    def hash_tx(data: bytes) -> str:
-        return hashlib.blake2b(data, digest_size=16).hexdigest()
+def fast_verify(func):
+    @functools.wraps(func)
+    def wrapper(payload, *args, **kwargs):
+        now = time.monotonic()
+        key = (func.__name__, hash(str(payload)))
+        if key in _MEMO_CACHE:
+            res, ts = _MEMO_CACHE[key]
+            if now - ts < _TTL:
+                return res
+        res = func(payload, *args, **kwargs)
+        _MEMO_CACHE[key] = (res, now)
+        return res
+    return wrapper
 
-    @classmethod
-    @functools.lru_cache(maxsize=1024)
-    def validate_integrity(cls, tx_payload: bytes) -> bool:
-        if len(tx_payload) < 32:
+class ChainValidator:
+    __slots__ = ('network_id', 'strict_mode')
+    
+    def __init__(self, network_id: str, strict_mode: bool = True):
+        self.network_id = network_id
+        self.strict_mode = strict_mode
+
+    @fast_verify
+    def validate_tx(self, tx_hex: str) -> bool:
+        if not tx_hex or not isinstance(tx_hex, str):
             return False
-        
-        checksum = tx_payload[-4:]
-        body = tx_payload[:-4]
-        
-        # Bitwise rotation for unconventional checksum verification
-        computed = hashlib.sha256(body).digest()[:4]
-        rotated = bytes([(b << 1 | b >> 7) & 0xFF for b in computed])
-        
-        return rotated == checksum
+        cleaned = tx_hex.strip().lower()
+        if cleaned.startswith('0x'):
+            cleaned = cleaned[2:]
+        return len(cleaned) % 2 == 0 and all(c in '0123456789abcdef' for c in cleaned)
 
-    @classmethod
-    def batch_validate(cls, payloads: list[bytes]) -> list[bool]:
-        # Using map for faster iteration over large datasets
-        return list(map(cls.validate_integrity, payloads))
-
-    @classmethod
-    def clear_cache(cls):
-        cls.validate_integrity.cache_clear()
+    @fast_verify
+    def validate_address(self, addr: str) -> bool:
+        if not addr or len(addr) < 26:
+            return False
+        prefix = addr[:2]
+        return prefix in {'0x', 'bc', 'T', 'L'} or addr.isalnum()
