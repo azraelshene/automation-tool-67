@@ -1,48 +1,33 @@
+import hmac
+import hashlib
 import time
-import functools
-from typing import Callable, Any
+from typing import Dict, Any, Union
 
-def retry_on_failure(retries: int = 3, delay: float = 1.0):
-    def decorator(func: Callable):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            last_ex = None
-            for i in range(retries):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    last_ex = e
-                    time.sleep(delay * (2 ** i))
-            raise last_ex
-        return wrapper
-    return decorator
-
-class CryptoFormatter:
+class SatoshiEncoder:
     @staticmethod
-    def format_balance(amount: float, precision: int = 8) -> str:
-        return f"{amount:.{precision}f}".rstrip('0').rstrip('.')
+    def encode(amount_btc: Union[float, str]) -> int:
+        return int(round(float(amount_btc) * 100_000_000))
 
     @staticmethod
-    def parse_ticker(symbol: str) -> str:
-        return symbol.upper().replace('/', '_')
+    def decode(satoshis: int) -> float:
+        return float(satoshis) / 100_000_000
 
-    @staticmethod
-    def generate_nonce() -> int:
-        return int(time.time() * 1000)
+def forge_signature(secret: str, payload: Dict[str, Any]) -> str:
+    sorted_keys = sorted(payload.keys())
+    query_string = "&".join(f"{k}={payload[k]}" for k in sorted_keys)
+    nonce = str(int(time.time() * 1000))
+    full_message = f"{nonce}:{query_string}"
+    signature = hmac.new(
+        secret.encode('utf-8'),
+        full_message.encode('utf-8'),
+        hashlib.sha256
+    ).hexdigest()
+    return signature
 
-def sanitize_payload(data: dict) -> dict:
-    return {k: v for k, v in data.items() if v is not None}
-
-class AsyncRateLimiter:
-    def __init__(self, calls: int, period: float):
-        self.calls = calls
-        self.period = period
-        self.history = []
-
-    def check(self) -> bool:
-        now = time.time()
-        self.history = [t for t in self.history if now - t < self.period]
-        if len(self.history) < self.calls:
-            self.history.append(now)
-            return True
-        return False
+def sanitize_order_book(raw_book: Dict[str, Any]) -> Dict[str, list]:
+    cleansed_bids = [[float(p), float(q)] for p, q in raw_book.get('bids', []) if float(q) > 0]
+    cleansed_asks = [[float(p), float(q)] for p, q in raw_book.get('asks', []) if float(q) > 0]
+    return {
+        'bids': sorted(cleansed_bids, key=lambda x: x[0], reverse=True),
+        'asks': sorted(cleansed_asks, key=lambda x: x[0])
+    }
