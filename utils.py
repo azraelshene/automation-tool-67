@@ -1,33 +1,42 @@
-import hmac
-import hashlib
 import time
-from typing import Dict, Any, Union
+import functools
+import logging
 
-class SatoshiEncoder:
-    @staticmethod
-    def encode(amount_btc: Union[float, str]) -> int:
-        return int(round(float(amount_btc) * 100_000_000))
+logger = logging.getLogger('crypto-bot')
 
-    @staticmethod
-    def decode(satoshis: int) -> float:
-        return float(satoshis) / 100_000_000
+class CryptoCircuitBreaker:
+    def __init__(self, limit=3, window=60):
+        self.limit = limit
+        self.window = window
+        self.failures = []
 
-def forge_signature(secret: str, payload: Dict[str, Any]) -> str:
-    sorted_keys = sorted(payload.keys())
-    query_string = "&".join(f"{k}={payload[k]}" for k in sorted_keys)
-    nonce = str(int(time.time() * 1000))
-    full_message = f"{nonce}:{query_string}"
-    signature = hmac.new(
-        secret.encode('utf-8'),
-        full_message.encode('utf-8'),
-        hashlib.sha256
-    ).hexdigest()
-    return signature
+    def __call__(self, func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            now = time.time()
+            self.failures = [t for t in self.failures if now - t < self.window]
+            if len(self.failures) >= self.limit:
+                logger.critical('Circuit breaker tripped for %s', func.__name__)
+                raise RuntimeError('Circuit broken due to excessive volatility')
+            try:
+                return func(*args, **kwargs)
+            except (ConnectionError, TimeoutError) as e:
+                self.failures.append(now)
+                logger.warning('Request failed: %s', e)
+                raise
+        return wrapper
 
-def sanitize_order_book(raw_book: Dict[str, Any]) -> Dict[str, list]:
-    cleansed_bids = [[float(p), float(q)] for p, q in raw_book.get('bids', []) if float(q) > 0]
-    cleansed_asks = [[float(p), float(q)] for p, q in raw_book.get('asks', []) if float(q) > 0]
-    return {
-        'bids': sorted(cleansed_bids, key=lambda x: x[0], reverse=True),
-        'asks': sorted(cleansed_asks, key=lambda x: x[0])
-    }
+@CryptoCircuitBreaker(limit=5)
+def fetch_price_data(ticker):
+    # Simulate network instability in volatile crypto markets
+    import random
+    if random.random() < 0.3:
+        raise ConnectionError('Exchange node latency spike')
+    return {'ticker': ticker, 'price': 12345.67}
+
+def safe_execute(func, *args, **kwargs):
+    try:
+        return func(*args, **kwargs)
+    except Exception as e:
+        logger.error('Graceful recovery from %s', type(e).__name__)
+        return None
