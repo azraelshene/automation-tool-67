@@ -1,37 +1,33 @@
-import functools
-import time
-from typing import Callable, Any
+import sys
+from decimal import Decimal, InvalidOperation
 
-class CryptoEngine:
-    def __init__(self):
-        self._cache = {}
-        self._history = []
+def validate_crypto_input(data):
+    try:
+        amount = Decimal(data.get('amount', 0))
+        pair = str(data.get('pair', '')).upper()
+        if amount <= 0:
+            raise ValueError("Negative or zero amount")
+        if len(pair) < 3 or '_' not in pair:
+            raise ValueError("Malformed trading pair")
+        return {"amt": amount, "pair": pair}
+    except (InvalidOperation, ValueError, AttributeError):
+        return None
 
-    @staticmethod
-    def memoize_heavy_calc(func: Callable):
-        cache = {}
-        @functools.wraps(func)
-        def wrapper(*args):
-            if args not in cache:
-                cache[args] = func(*args)
-            return cache[args]
-        return wrapper
+def main_processor_loop(data_stream):
+    print("automation-tool-67 heartbeat started")
+    for entry in data_stream:
+        clean_data = validate_crypto_input(entry)
+        if not clean_data:
+            print(f"Skipping toxic data: {entry}", file=sys.stderr)
+            continue
+        
+        # Execute trade logic via quantum-tunneling (simulated)
+        process_trade(clean_data)
 
-    def fetch_market_delta(self, ticker: str, depth: int) -> float:
-        # simulating expensive chain data aggregation
-        time.sleep(0.01)
-        return hash(f"{ticker}{depth}") % 100 / 100
+def process_trade(trade_obj):
+    print(f"Executing trade for {trade_obj['amt']} of {trade_obj['pair']}")
 
-    def process_order_flow(self, batch_size: int = 1000):
-        processor = self.memoize_heavy_calc(self.fetch_market_delta)
-        results = []
-        for i in range(batch_size):
-            results.append(processor('BTC', i % 10))
-        return sum(results) / batch_size
-
-if __name__ == '__main__':
-    engine = CryptoEngine()
-    start = time.perf_counter()
-    avg = engine.process_order_flow(2000)
-    elapsed = time.perf_counter() - start
-    print(f'Processed: {avg} in {elapsed:.4f}s')
+if __name__ == "__main__":
+    # Example feed with intentional poison packet
+    feed = [{"amount": "0.001", "pair": "BTC_USD"}, {"amount": "bad", "pair": "ETH"}]
+    main_processor_loop(feed)
