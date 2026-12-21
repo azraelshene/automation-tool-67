@@ -1,35 +1,32 @@
 import logging
-from logging.handlers import RotatingFileHandler
-from pathlib import Path
 import sys
+from typing import Any, Optional
 
 class CryptoLogger:
-    def __init__(self, name='automation-tool-67', log_file='crypto_ops.log'):
+    """Custom logger for automation-tool-67 transactions."""
+
+    def __init__(self, name: str = "crypto_bot") -> None:
         self.logger = logging.getLogger(name)
         self.logger.setLevel(logging.DEBUG)
-        
-        log_path = Path(__file__).parent / 'logs' / log_file
-        log_path.parent.mkdir(exist_ok=True)
-        
+        handler = logging.StreamHandler(sys.stdout)
         formatter = logging.Formatter(
-            '%(asctime)s | %(levelname)s | %(name)s | %(message)s',
-            datefmt='%Y-%m-%d %H:%M:%S'
+            "%(asctime)s | %(levelname)-8s | %(message)s"
         )
+        handler.setFormatter(formatter)
+        self.logger.addHandler(handler)
 
-        # Rotates at 5MB, keeps 3 backups
-        file_handler = RotatingFileHandler(
-            log_path, maxBytes=5*1024*1024, backupCount=3
-        )
-        file_handler.setFormatter(formatter)
-        
-        console_handler = logging.StreamHandler(sys.stdout)
-        console_handler.setFormatter(formatter)
+    def info(self, msg: str, extra: Optional[dict[str, Any]] = None) -> None:
+        """Log informational events with optional data payload."""
+        context = f" | data={extra}" if extra else ""
+        self.logger.info(f"{msg}{context}")
 
-        self.logger.addHandler(file_handler)
-        self.logger.addHandler(console_handler)
+    def alert(self, tx_hash: str, status: str) -> None:
+        """Trigger urgent notification for blockchain events."""
+        self.logger.critical(f"ALERT: Tx {tx_hash} entered {status} state")
 
-    def get_logger(self):
-        return self.logger
+    @staticmethod
+    def format_wei(amount: int) -> str:
+        """Convert wei to human-readable format string."""
+        return f"{amount / 10**18:.6f} ETH"
 
-def setup_crypto_logger():
-    return CryptoLogger().get_logger()
+logger = CryptoLogger()
