@@ -1,30 +1,31 @@
-class CryptoAutomationError(Exception):
-    """Base exception for all tool operations."""
+import time
+import functools
+import random
 
-class ChainConnectionError(CryptoAutomationError):
-    """Raised when RPC endpoints fail to respond."""
+class CryptoNetworkError(Exception):
+    """Custom base exception for unstable exchange APIs."""
+    pass
 
-class WalletBalanceError(CryptoAutomationError):
-    """Raised during insufficient fund scenarios."""
+def exponential_backoff(retries=3, base_delay=0.5, jitter=True):
+    """Decorator for chaotic network resilience."""
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            last_ex = None
+            for i in range(retries):
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    last_ex = e
+                    delay = base_delay * (2 ** i)
+                    if jitter:
+                        delay *= random.uniform(0.5, 1.5)
+                    time.sleep(delay)
+            raise CryptoNetworkError(f"Failed after {retries} attempts: {last_ex}")
+        return wrapper
+    return decorator
 
-class TransactionSignatureError(CryptoAutomationError):
-    """Raised when signing operations encounter malformed data."""
-
-class RateLimitHitError(CryptoAutomationError):
-    """Raised when provider throttles requests."""
-
-class GasPriceSpikeError(CryptoAutomationError):
-    """Raised when gas estimation exceeds safety threshold."""
-
-def raise_if_zero(value: float, msg: str):
-    if value <= 0:
-        raise WalletBalanceError(msg)
-
-class ExceptionSanitizer:
-    def __init__(self, debug: bool = False):
-        self.debug = debug
-
-    def clean(self, exc: Exception) -> str:
-        if self.debug:
-            return f"{type(exc).__name__}: {str(exc)}"
-        return "Critical failure in automation pipeline"
+def safe_execute(func, *args, **kwargs):
+    """Functional wrapper for quick retry logic implementation."""
+    wrapped = exponential_backoff()(func)
+    return wrapped(*args, **kwargs)
