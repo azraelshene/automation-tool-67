@@ -1,47 +1,32 @@
-import time
-from functools import wraps
+import hashlib
+import json
+from typing import Any, Dict
 
-def satoshi_to_btc(sosh: int) -> float:
-    return sosh * 0.00000001
+def cryptonic_hash(data: Dict[str, Any]) -> str:
+    """Calculates deterministic hash of crypto payload."""
+    serialized = json.dumps(data, sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(serialized.encode('utf-8')).hexdigest()
 
-def btc_to_satoshi(btc: float) -> int:
-    return int(btc * 100000000)
+def normalize_asset_pair(pair: str) -> str:
+    """Uniform formatting for volatile asset pairs."""
+    parts = pair.replace('/', '').replace('_', '').upper()
+    return f"{parts[:3]}_{parts[3:]}"
 
-def retry_on_mempool_congestion(retries: int = 3, delay: float = 1.5):
-    def decorator(func):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            attempt = 0
-            while attempt < retries:
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    attempt += 1
-                    if attempt == retries:
-                        raise e
-                    time.sleep(delay * attempt)
-        return wrapper
-    return decorator
+class VolatilityTracker:
+    def __init__(self, threshold: float = 0.05):
+        self.threshold = threshold
+        self.history = []
 
-class WeiCurtain:
-    def __init__(self, wei_value: int):
-        self.wei = wei_value
-    
-    @property
-    def gwei(self) -> float:
-        return self.wei / 10**9
-    
-    @property
-    def ether(self) -> float:
-        return self.wei / 10**18
-    
-    def __repr__(self):
-        return f"<{self.wei} Wei ({self.ether} ETH)>"
-
-def sanitize_tx_hash(tx_hash: str) -> str:
-    clean = tx_hash.strip().lower()
-    if clean.startswith('0x'):
-        clean = clean[2:]
-    if len(clean) != 64 or not all(c in '0123456789abcdef' for c in clean):
-        raise ValueError(f"Invalid hex transaction hash: {tx_hash}")
-    return '0x' + clean
+    def update(self, price: float) -> bool:
+        if not self.history:
+            self.history.append(price)
+            return False
+        
+        last = self.history[-1]
+        change = abs(price - last) / last
+        self.history.append(price)
+        
+        if len(self.history) > 100:
+            self.history.pop(0)
+            
+        return change >= self.threshold
