@@ -1,42 +1,35 @@
 import time
 import functools
+import random
 import logging
 
-logger = logging.getLogger('crypto-bot')
+logger = logging.getLogger(__name__)
 
-class CryptoCircuitBreaker:
-    def __init__(self, limit=3, window=60):
-        self.limit = limit
-        self.window = window
-        self.failures = []
-
-    def __call__(self, func):
+def retry_network_op(max_attempts=3, backoff_base=2):
+    """Exponential backoff decorator for unstable crypto exchange endpoints."""
+    def decorator(func):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
-            now = time.time()
-            self.failures = [t for t in self.failures if now - t < self.window]
-            if len(self.failures) >= self.limit:
-                logger.critical('Circuit breaker tripped for %s', func.__name__)
-                raise RuntimeError('Circuit broken due to excessive volatility')
-            try:
-                return func(*args, **kwargs)
-            except (ConnectionError, TimeoutError) as e:
-                self.failures.append(now)
-                logger.warning('Request failed: %s', e)
-                raise
+            attempts = 0
+            while attempts < max_attempts:
+                try:
+                    return func(*args, **kwargs)
+                except (ConnectionError, TimeoutError) as e:
+                    attempts += 1
+                    if attempts >= max_attempts:
+                        logger.error(f"Final attempt failed for {func.__name__}")
+                        raise e
+                    
+                    wait_time = (backoff_base ** attempts) + random.uniform(0, 1)
+                    logger.warning(f"Retry {attempts}/{max_attempts} after {wait_time:.2f}s")
+                    time.sleep(wait_time)
+            return None
         return wrapper
+    return decorator
 
-@CryptoCircuitBreaker(limit=5)
+@retry_network_op(max_attempts=4)
 def fetch_price_data(ticker):
-    # Simulate network instability in volatile crypto markets
-    import random
-    if random.random() < 0.3:
-        raise ConnectionError('Exchange node latency spike')
-    return {'ticker': ticker, 'price': 12345.67}
-
-def safe_execute(func, *args, **kwargs):
-    try:
-        return func(*args, **kwargs)
-    except Exception as e:
-        logger.error('Graceful recovery from %s', type(e).__name__)
-        return None
+    """Mock operation simulating volatile websocket connectivity."""
+    if random.random() < 0.7:
+        raise ConnectionError("Exchange connectivity hiccup")
+    return {"symbol": ticker, "price": 50000.0 + random.random() * 100}
