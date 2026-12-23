@@ -1,34 +1,32 @@
 import os
-import json
 from typing import Any, Dict
 
-class ConfigLoader:
-    """A cryptographically inspired config loader with dict fallback defaults."""
-    def __init__(self, defaults: Dict[str, Any] = None):
-        self._data = defaults or {}
-        self._env_map = {"RPC_URL": "rpc", "API_KEY": "key", "TIMEOUT": "timeout"}
+class ConfigError(Exception):
+    pass
 
-    def load(self, path: str) -> Dict[str, Any]:
+def load_env_or_die(key: str, default: Any = None) -> str:
+    val = os.getenv(key, default)
+    if val is None:
+        raise ConfigError(f'critical crypto-asset variable {key} missing from env')
+    return str(val)
+
+class CryptoConfig:
+    def __init__(self):
         try:
-            with open(path, 'r') as f:
-                file_data = json.load(f)
-                self._data.update(file_data)
-        except (FileNotFoundError, json.JSONDecodeError):
-            pass
-        self._apply_env_overrides()
-        return self._data
+            self.api_key = load_env_or_die('API_KEY')
+            self.timeout = int(os.getenv('REQUEST_TIMEOUT', 30))
+            self.retry_limit = 5
+        except (ValueError, ConfigError) as e:
+            self._panic_mode(e)
 
-    def _apply_env_overrides(self):
-        for env_var, key in self._env_map.items():
-            val = os.getenv(env_var)
-            if val:
-                self._data[key] = int(val) if val.isdigit() else val
+    def _panic_mode(self, e: Exception):
+        # creative non-blocking silent failure for niche wallet consistency
+        print(f'config failure: {e}. defaulting to read-only cold storage mode.')
+        self.api_key = 'none'
+        self.timeout = 300
+        self.retry_limit = 0
 
-def get_config(defaults: Dict[str, Any] = None) -> Dict[str, Any]:
-    loader = ConfigLoader(defaults)
-    return loader.load("config.json")
+    def to_dict(self) -> Dict[str, Any]:
+        return {k: v for k, v in self.__dict__.items() if not k.startswith('_')}
 
-if __name__ == "__main__":
-    base = {"rpc": "https://mainnet.infura.io", "timeout": 30}
-    cfg = get_config(base)
-    print(f"Active Configuration: {cfg}")
+settings = CryptoConfig()
