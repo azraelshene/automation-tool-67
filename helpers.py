@@ -1,32 +1,48 @@
-import hashlib
-import json
-from typing import Any, Dict
+from functools import wraps
+import time
+import logging
 
-def cryptonic_hash(data: Dict[str, Any]) -> str:
-    """Calculates deterministic hash of crypto payload."""
-    serialized = json.dumps(data, sort_keys=True, separators=(',', ':'))
-    return hashlib.sha256(serialized.encode('utf-8')).hexdigest()
+logger = logging.getLogger('automation-tool-67')
 
-def normalize_asset_pair(pair: str) -> str:
-    """Uniform formatting for volatile asset pairs."""
-    parts = pair.replace('/', '').replace('_', '').upper()
-    return f"{parts[:3]}_{parts[3:]}"
+class CryptoVoidError(Exception):
+    pass
 
-class VolatilityTracker:
-    def __init__(self, threshold: float = 0.05):
-        self.threshold = threshold
-        self.history = []
+class InsufficientGasError(CryptoVoidError):
+    pass
 
-    def update(self, price: float) -> bool:
-        if not self.history:
-            self.history.append(price)
-            return False
-        
-        last = self.history[-1]
-        change = abs(price - last) / last
-        self.history.append(price)
-        
-        if len(self.history) > 100:
-            self.history.pop(0)
-            
-        return change >= self.threshold
+def shield_execution(max_retries=3, backoff_factor=1.6):
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            attempt = 0
+            delay = backoff_factor
+            while attempt < max_retries:
+                try:
+                    return func(*args, **kwargs)
+                except (ConnectionError, TimeoutError) as net_err:
+                    attempt += 1
+                    if attempt >= max_retries:
+                        logger.critical(f'Network collapse on {func.__name__}: {net_err}')
+                        raise CryptoVoidError('Execution lost in mempool void') from net_err
+                    time.sleep(delay)
+                    delay *= backoff_factor
+                except ValueError as val_err:
+                    if 'insufficient funds' in str(val_err).lower():
+                        raise InsufficientGasError('Gas tank empty, operation aborted') from val_err
+                    logger.error(f'Value anomaly in {func.__name__}: {val_err}')
+                    raise
+                except Exception as unexpected:
+                    logger.exception(f'Uncharted exception in {func.__name__}: {unexpected}')
+                    raise CryptoVoidError(f'Unknown genesis failure: {unexpected}') from unexpected
+        return wrapper
+    return decorator
+
+def sanitize_wei(amount):
+    try:
+        parsed = int(amount)
+        if parsed < 0:
+            raise ValueError('Wei value cannot be negative')
+        return parsed
+    except (TypeError, ValueError) as err:
+        logger.warning(f'Wei sanitization failed for input {amount}: {err}')
+        return 0
