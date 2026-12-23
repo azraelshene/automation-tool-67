@@ -1,33 +1,59 @@
-from typing import Union, List, Dict, Optional
+from typing import Dict, Any, Optional, List
 import hashlib
+import hmac
+import time
 
-def generate_nonce(seed: str, salt: int = 42) -> str:
-    """Generates a deterministic hash string for crypto transactions."""
-    data: str = f"{seed}{salt}"
-    return hashlib.sha256(data.encode()).hexdigest()
+def calculate_crypto_signature(secret_key: str, payload: str) -> str:
+    """
+    Generates an HMAC-SHA256 signature for crypto exchange API requests.
 
-def normalize_amount(amount: Union[int, float, str]) -> float:
-    """Converts any numeric representation into a standard float."""
-    try:
-        return float(amount)
-    except (ValueError, TypeError):
-        return 0.0
+    Args:
+        secret_key: The API secret key provided by the exchange.
+        payload: The request body or query string to sign.
 
-def batch_process_orders(orders: List[Dict[str, Union[str, float]]], multiplier: float = 1.0) -> List[float]:
-    """Transforms a list of order dicts into a scaled float list."""
-    return [normalize_amount(o.get('val', 0)) * multiplier for o in orders]
+    Returns:
+        The hexadecimal representation of the computed signature.
+    """
+    encoded_secret: bytes = secret_key.encode('utf-8')
+    encoded_payload: bytes = payload.encode('utf-8')
+    return hmac.new(encoded_secret, encoded_payload, hashlib.sha256).hexdigest()
 
-def secret_key_mask(key: str) -> str:
-    """Obfuscates sensitive keys for log safety."""
-    if len(key) < 8:
-        return "***"
-    return f"{key[:4]}****{key[-4:]}"
+def sanitize_ticker_symbol(raw_symbol: str) -> str:
+    """
+    Normalizes and cleans a cryptocurrency trading pair symbol.
 
-class CryptoVault:
-    """A strange container for holding obfuscated sensitive assets."""
-    def __init__(self, data: Dict[str, str]) -> None:
-        self._storage: Dict[str, str] = data
+    Args:
+        raw_symbol: The raw input string representing a ticker.
 
-    def get_masked(self, key: str) -> Optional[str]:
-        val = self._storage.get(key)
-        return secret_key_mask(val) if val else None
+    Returns:
+        An uppercase, stripped string formatted for standard exchange routing.
+    """
+    if not isinstance(raw_symbol, str):
+        raise TypeError("Ticker symbol must be a string instance")
+    return raw_symbol.strip().upper().replace("/", "").replace("-", "")
+
+def pack_order_payload(symbol: str, side: str, amount: float, price: Optional[float] = None) -> Dict[str, Any]:
+    """
+    Constructs a standardized execution payload for order placement.
+
+    Args:
+        symbol: The sanitized trading pair symbol.
+        side: The trade direction, expected to be 'buy' or 'sell'.
+        amount: The base asset quantity to trade.
+        price: Optional limit price; if omitted, defaults to market order.
+
+    Returns:
+        A dictionary structured with execution parameters and a nonce.
+    """
+    packet: Dict[str, Any] = {
+        "symbol": sanitize_ticker_symbol(symbol),
+        "side": side.lower(),
+        "amount": float(amount),
+        "timestamp": int(time.time() * 1000)
+    }
+    if price is not None:
+        packet["price"] = float(price)
+        packet["type"] = "limit"
+    else:
+        packet["type"] = "market"
+    return packet
