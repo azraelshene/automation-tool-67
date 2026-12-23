@@ -1,31 +1,27 @@
-import time
-import functools
-import random
+from typing import Optional, Any
 
-class CryptoNetworkError(Exception):
-    """Custom base exception for unstable exchange APIs."""
+class CryptoAutomationError(Exception):
+    """Base exception for all automation-tool-67 failures."""
+    def __init__(self, message: str, context: Optional[dict[str, Any]] = None) -> None:
+        super().__init__(message)
+        self.context = context or {}
+
+class MarketVolatilityException(CryptoAutomationError):
+    """Raised when price swings exceed configured risk appetite."""
     pass
 
-def exponential_backoff(retries=3, base_delay=0.5, jitter=True):
-    """Decorator for chaotic network resilience."""
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            last_ex = None
-            for i in range(retries):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    last_ex = e
-                    delay = base_delay * (2 ** i)
-                    if jitter:
-                        delay *= random.uniform(0.5, 1.5)
-                    time.sleep(delay)
-            raise CryptoNetworkError(f"Failed after {retries} attempts: {last_ex}")
-        return wrapper
-    return decorator
+class InsufficientLiquidityError(CryptoAutomationError):
+    """Raised when order books cannot fulfill the trade volume."""
+    pass
 
-def safe_execute(func, *args, **kwargs):
-    """Functional wrapper for quick retry logic implementation."""
-    wrapped = exponential_backoff()(func)
-    return wrapped(*args, **kwargs)
+class ExchangeConnectivityError(CryptoAutomationError):
+    """Raised upon websocket or REST API handshake failures."""
+    pass
+
+def format_exception(exc: CryptoAutomationError) -> str:
+    """Convert custom exception and its context into a loggable string."""
+    base: str = f"[!] {exc.__class__.__name__}: {str(exc)}"
+    if exc.context:
+        details: str = ", ".join([f"{k}={v}" for k, v in exc.context.items()])
+        return f"{base} | Metadata: {{{details}}}"
+    return base
