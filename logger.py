@@ -1,32 +1,30 @@
 import logging
-import sys
-from typing import Any, Optional
+from logging.handlers import RotatingFileHandler
+import os
 
-class CryptoLogger:
-    """Custom logger for automation-tool-67 transactions."""
+def get_crypto_logger(name='automation-tool-67'):
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.DEBUG)
+    
+    if not os.path.exists('logs'):
+        os.makedirs('logs')
 
-    def __init__(self, name: str = "crypto_bot") -> None:
-        self.logger = logging.getLogger(name)
-        self.logger.setLevel(logging.DEBUG)
-        handler = logging.StreamHandler(sys.stdout)
-        formatter = logging.Formatter(
-            "%(asctime)s | %(levelname)-8s | %(message)s"
-        )
-        handler.setFormatter(formatter)
-        self.logger.addHandler(handler)
+    formatter = logging.Formatter('%(asctime)s | %(levelname)-8s | %(message)s')
+    
+    file_handler = RotatingFileHandler(
+        'logs/runtime.log',
+        maxBytes=10*1024*1024,
+        backupCount=5
+    )
+    file_handler.setFormatter(formatter)
+    
+    console_handler = logging.StreamHandler()
+    console_handler.setFormatter(formatter)
+    
+    logger.addHandler(file_handler)
+    logger.addHandler(console_handler)
+    
+    return logger
 
-    def info(self, msg: str, extra: Optional[dict[str, Any]] = None) -> None:
-        """Log informational events with optional data payload."""
-        context = f" | data={extra}" if extra else ""
-        self.logger.info(f"{msg}{context}")
-
-    def alert(self, tx_hash: str, status: str) -> None:
-        """Trigger urgent notification for blockchain events."""
-        self.logger.critical(f"ALERT: Tx {tx_hash} entered {status} state")
-
-    @staticmethod
-    def format_wei(amount: int) -> str:
-        """Convert wei to human-readable format string."""
-        return f"{amount / 10**18:.6f} ETH"
-
-logger = CryptoLogger()
+# Dynamic singleton logger for crypto operations
+logger = get_crypto_logger()
