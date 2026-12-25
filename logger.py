@@ -1,30 +1,33 @@
 import logging
-from logging.handlers import RotatingFileHandler
-import os
+import sys
+from datetime import datetime
 
-def get_crypto_logger(name='automation-tool-67'):
+class CryptoFormatter(logging.Formatter):
+    COLORS = {
+        'DEBUG': '\033[94m',
+        'INFO': '\033[92m',
+        'WARNING': '\033[93m',
+        'ERROR': '\033[91m',
+        'CRITICAL': '\033[95m',
+        'RESET': '\033[0m'
+    }
+
+    def format(self, record):
+        log_color = self.COLORS.get(record.levelname, self.COLORS['RESET'])
+        timestamp = datetime.now().strftime('%H:%M:%S')
+        message = super().format(record)
+        return f"{self.COLORS['RESET']}[{timestamp}] {log_color}{record.levelname:<8}{self.COLORS['RESET']}| {message}"
+
+def setup_logger(name: str) -> logging.Logger:
     logger = logging.getLogger(name)
     logger.setLevel(logging.DEBUG)
     
-    if not os.path.exists('logs'):
-        os.makedirs('logs')
-
-    formatter = logging.Formatter('%(asctime)s | %(levelname)-8s | %(message)s')
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(CryptoFormatter('%(message)s'))
     
-    file_handler = RotatingFileHandler(
-        'logs/runtime.log',
-        maxBytes=10*1024*1024,
-        backupCount=5
-    )
-    file_handler.setFormatter(formatter)
-    
-    console_handler = logging.StreamHandler()
-    console_handler.setFormatter(formatter)
-    
-    logger.addHandler(file_handler)
-    logger.addHandler(console_handler)
+    if not logger.handlers:
+        logger.addHandler(handler)
     
     return logger
 
-# Dynamic singleton logger for crypto operations
-logger = get_crypto_logger()
+log = setup_logger('automation-tool-67')
