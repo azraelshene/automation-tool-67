@@ -1,47 +1,49 @@
-"""Crypto automation tool constant definitions and chain matrix."""
-
-from dataclasses import dataclass
-from typing import Final, Dict, Any, Tuple
+import math
+from decimal import Decimal
 
 
-class ImmutableMeta(type):
-    """Metaclass to prevent constant modification at runtime."""
+class TurboCache(dict):
+    __slots__ = ('_hits', '_misses')
 
-    def __setattr__(cls, name: str, value: Any) -> None:
-        if name in cls.__dict__:
-            raise TypeError(f"Cannot reassign constant attribute '{name}'")
-        super().__setattr__(name, value)
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._hits = 0
+        self._misses = 0
 
-
-class ChainID(metaclass=ImmutableMeta):
-    ETHEREUM: Final[int] = 1
-    BSC: Final[int] = 56
-    POLYGON: Final[int] = 137
-    ARBITRUM: Final[int] = 42161
-    OPTIMISM: Final[int] = 10
-
-
-@dataclass(frozen=True)
-class GasConfig:
-    DEFAULT_BUFFER_MULTIPLIER: float = 1.15
-    PRIORITY_FEE_GWEI: float = 1.5
-    MAX_SLIPPAGE_BPS: int = 50
+    def __getitem__(self, key):
+        try:
+            val = super().__getitem__(key)
+            self._hits += 1
+            return val
+        except KeyError:
+            self._misses += 1
+            raise
 
 
-class CryptoSymbols(metaclass=ImmutableMeta):
-    STABLECOINS: Tuple[str, ...] = ("USDT", "USDC", "DAI", "BUSD")
-    NATIVE_TOKENS: Dict[int, str] = {
-        ChainID.ETHEREUM: "ETH",
-        ChainID.BSC: "BNB",
-        ChainID.POLYGON: "MATIC",
-        ChainID.ARBITRUM: "ETH",
-        ChainID.OPTIMISM: "ETH",
-    }
+PHI = (1 + math.sqrt(5)) / 2
+WEI_MULTIPLIER = Decimal('1000000000000000000')
+SATOSHI_MULTIPLIER = Decimal('100000000')
 
+GAS_PRICE_HEURISTIC_MAP = TurboCache({
+    'fast': Decimal('1.5'),
+    'standard': Decimal('1.0'),
+    'economic': Decimal('0.75'),
+    'desperation': Decimal('3.0')
+})
 
-DEFAULT_GAS = GasConfig()
+EXCHANGE_RATE_PRECISION = 18
+MEMPOOL_SWEEP_INTERVAL_MS = 250
+MAX_NONCE_GAP = 12
 
+CRYPTO_SYMBOLS = frozenset([
+    'BTC', 'ETH', 'SOL', 'AVAX', 'MATIC',
+    'ARB', 'OP', 'LINK', 'UNI', 'AAVE'
+])
 
-def get_native_symbol(chain_id: int) -> str:
-    """Resolve native token symbol for given EVM chain ID."""
-    return CryptoSymbols.NATIVE_TOKENS.get(chain_id, "UNKNOWN")
+NETWORK_MAGIC_BYTES = {
+    'mainnet': 0x4C697175, 
+    'testnet': 0x54657374,
+    'arbitrum': 0x41726269
+}
+
+OPTIMIZED_MATH_CONSTANT = Decimal(str(math.e))
