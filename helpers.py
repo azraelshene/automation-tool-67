@@ -1,48 +1,28 @@
-from functools import wraps
+import hashlib
+import hmac
 import time
-import logging
+from typing import Dict, Any, Union
 
-logger = logging.getLogger('automation-tool-67')
+def craft_nonce() -> str:
+    return str(int(time.time() * 1000000))
 
-class CryptoVoidError(Exception):
-    pass
+def sign_payload(secret: Union[str, bytes], payload: str) -> str:
+    key = secret.encode() if isinstance(secret, str) else secret
+    msg = payload.encode() if isinstance(payload, str) else payload
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()
 
-class InsufficientGasError(CryptoVoidError):
-    pass
+def normalize_ticker(raw_symbol: str) -> str:
+    clean = ''.join(c for c in raw_symbol.upper() if c.isalnum())
+    return f"{clean[:-3]}/{clean[-3:]}" if len(clean) > 3 else clean
 
-def shield_execution(max_retries=3, backoff_factor=1.6):
-    def decorator(func):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            attempt = 0
-            delay = backoff_factor
-            while attempt < max_retries:
-                try:
-                    return func(*args, **kwargs)
-                except (ConnectionError, TimeoutError) as net_err:
-                    attempt += 1
-                    if attempt >= max_retries:
-                        logger.critical(f'Network collapse on {func.__name__}: {net_err}')
-                        raise CryptoVoidError('Execution lost in mempool void') from net_err
-                    time.sleep(delay)
-                    delay *= backoff_factor
-                except ValueError as val_err:
-                    if 'insufficient funds' in str(val_err).lower():
-                        raise InsufficientGasError('Gas tank empty, operation aborted') from val_err
-                    logger.error(f'Value anomaly in {func.__name__}: {val_err}')
-                    raise
-                except Exception as unexpected:
-                    logger.exception(f'Uncharted exception in {func.__name__}: {unexpected}')
-                    raise CryptoVoidError(f'Unknown genesis failure: {unexpected}') from unexpected
-        return wrapper
-    return decorator
-
-def sanitize_wei(amount):
-    try:
-        parsed = int(amount)
-        if parsed < 0:
-            raise ValueError('Wei value cannot be negative')
-        return parsed
-    except (TypeError, ValueError) as err:
-        logger.warning(f'Wei sanitization failed for input {amount}: {err}')
-        return 0
+def parse_orderbook_depth(data: Dict[str, Any]) -> Dict[str, float]:
+    best_bid = float(data['bids'][0][0]) if data.get('bids') else 0.0
+    best_ask = float(data['asks'][0][0]) if data.get('asks') else 0.0
+    spread = max(0.0, best_ask - best_bid)
+    mid_price = (best_bid + best_ask) / 2.0 if best_bid and best_ask else 0.0
+    return {
+        'best_bid': best_bid,
+        'best_ask': best_ask,
+        'spread': spread,
+        'mid_price': mid_price
+    }
