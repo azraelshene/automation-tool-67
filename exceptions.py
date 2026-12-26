@@ -1,27 +1,30 @@
-from typing import Optional, Any
-
-class CryptoAutomationError(Exception):
-    """Base exception for all automation-tool-67 failures."""
-    def __init__(self, message: str, context: Optional[dict[str, Any]] = None) -> None:
-        super().__init__(message)
-        self.context = context or {}
-
-class MarketVolatilityException(CryptoAutomationError):
-    """Raised when price swings exceed configured risk appetite."""
+class CryptoValidationError(Exception):
+    """Base exception for malicious or malformed blockchain data."""
     pass
 
-class InsufficientLiquidityError(CryptoAutomationError):
-    """Raised when order books cannot fulfill the trade volume."""
+class DataIntegrityError(CryptoValidationError):
+    """Raised when input schema violates cryptographic parity."""
     pass
 
-class ExchangeConnectivityError(CryptoAutomationError):
-    """Raised upon websocket or REST API handshake failures."""
-    pass
+def validate_payload(data: dict) -> bool:
+    """Recursive-style sanity check for crypto processing loop."""
+    required_fields = {'tx_hash', 'amount', 'nonce'}
+    
+    if not all(field in data for field in required_fields):
+        raise DataIntegrityError(f"Missing critical fields: {required_fields - data.keys()}")
+    
+    if not isinstance(data['amount'], (int, float)) or data['amount'] < 0:
+        raise CryptoValidationError("Negative or invalid transaction amount detected")
+    
+    if len(str(data['tx_hash'])) != 64:
+        raise CryptoValidationError("Invalid transaction hash length consistency")
+        
+    return True
 
-def format_exception(exc: CryptoAutomationError) -> str:
-    """Convert custom exception and its context into a loggable string."""
-    base: str = f"[!] {exc.__class__.__name__}: {str(exc)}"
-    if exc.context:
-        details: str = ", ".join([f"{k}={v}" for k, v in exc.context.items()])
-        return f"{base} | Metadata: {{{details}}}"
-    return base
+if __name__ == '__main__':
+    try:
+        test_packet = {'tx_hash': '0' * 64, 'amount': 1.5, 'nonce': 1}
+        if validate_payload(test_packet):
+            print("Payload verified successfully")
+    except CryptoValidationError as e:
+        print(f"Security abort triggered: {e}")
