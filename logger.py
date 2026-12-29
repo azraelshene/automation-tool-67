@@ -1,33 +1,26 @@
-import logging
-import sys
-from datetime import datetime
+import datetime
+from typing import Any, Optional
 
-class CryptoFormatter(logging.Formatter):
-    COLORS = {
-        'DEBUG': '\033[94m',
-        'INFO': '\033[92m',
-        'WARNING': '\033[93m',
-        'ERROR': '\033[91m',
-        'CRITICAL': '\033[95m',
-        'RESET': '\033[0m'
-    }
+class CryptoLogger:
+    """Custom logger for crypto transaction tracking."""
 
-    def format(self, record):
-        log_color = self.COLORS.get(record.levelname, self.COLORS['RESET'])
-        timestamp = datetime.now().strftime('%H:%M:%S')
-        message = super().format(record)
-        return f"{self.COLORS['RESET']}[{timestamp}] {log_color}{record.levelname:<8}{self.COLORS['RESET']}| {message}"
+    def __init__(self, prefix: str = "[BLOCKCHAIN]") -> None:
+        self.prefix: str = prefix
 
-def setup_logger(name: str) -> logging.Logger:
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.DEBUG)
-    
-    handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(CryptoFormatter('%(message)s'))
-    
-    if not logger.handlers:
-        logger.addHandler(handler)
-    
-    return logger
+    def log(self, message: str, level: str = "INFO") -> None:
+        """Formats and outputs message to stdout."""
+        timestamp: str = datetime.datetime.now().isoformat(timespec='seconds')
+        print(f"{self.prefix} {timestamp} | {level.upper()} | {message}")
 
-log = setup_logger('automation-tool-67')
+    def track_trade(self, pair: str, price: float, amount: float) -> None:
+        """Specialized hook for trade execution logging."""
+        self.log(f"Executed {amount} {pair} at {price:.8f}", "TRADE")
+
+    def alert(self, err: Exception, context: Optional[dict[str, Any]] = None) -> None:
+        """High priority alert mechanism for system failures."""
+        ctx_str: str = f" | Context: {context}" if context else ""
+        self.log(f"CRITICAL ERROR: {type(err).__name__}{ctx_str}", "ALERT")
+
+def get_logger(service: str) -> CryptoLogger:
+    """Factory function for unified logger instantiation."""
+    return CryptoLogger(prefix=f"[{service.upper()}]")
