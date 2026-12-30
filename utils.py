@@ -1,41 +1,27 @@
 import time
-from functools import wraps
+import functools
+import random
 from typing import Callable, Any
 
-class Satoshis:
-    def __init__(self, amount: int):
-        self.raw = amount
-    
-    def __float__(self) -> float:
-        return self.raw / 100_000_000
-    
-    def __repr__(self) -> str:
-        return f"{float(self)} BTC"
-
-def wei_to_gwei(wei: int) -> float:
-    return wei / 1_000_000_000
-
-def quantum_retry(retries: int = 3, delay: float = 1.0) -> Callable:
-    def decorator(func: Callable) -> Callable:
-        @wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            attempt = 0
-            current_delay = delay
-            while attempt < retries:
+def retry_with_backoff(retries: int = 3, backoff_in_seconds: float = 1.0):
+    def decorator(func: Callable):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            x, v = 0, backoff_in_seconds
+            while x < retries:
                 try:
                     return func(*args, **kwargs)
                 except Exception as e:
-                    attempt += 1
-                    if attempt >= retries:
+                    x += 1
+                    if x == retries:
                         raise e
-                    time.sleep(current_delay)
-                    current_delay *= 2
-            return None
+                    sleep_time = (v * (2 ** (x - 1))) + (random.uniform(0, 1))
+                    time.sleep(sleep_time)
         return wrapper
     return decorator
 
-@quantum_retry(retries=2, delay=0.1)
-def fetch_mock_orderbook(symbol: str) -> dict:
-    if not symbol:
-        raise ValueError("Invalid trading pair")
-    return {"symbol": symbol, "timestamp": int(time.time()), "bids": [], "asks": []}
+class NetworkHandler:
+    @staticmethod
+    @retry_with_backoff(retries=5, backoff_in_seconds=2)
+    def execute_request(request_func: Callable, *args, **kwargs) -> Any:
+        return request_func(*args, **kwargs)
