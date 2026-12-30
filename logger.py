@@ -1,30 +1,35 @@
+import logging
+from logging.handlers import RotatingFileHandler
 import sys
-import time
-from datetime import datetime
+import os
 
-class CryptoFormatter:
-    LEVELS = {'DEBUG': '\033[36m', 'INFO': '\033[32m', 'WARN': '\033[33m', 'ERROR': '\033[31m'}
-    RESET = '\033[0m'
+def get_crypto_logger(name='automation-tool-67'):
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.DEBUG)
+    
+    formatter = logging.Formatter(
+        '[%(asctime)s] [%(levelname)s] [wallet-thread-%(process)d] >> %(message)s',
+        datefmt='%Y-%m-%d %H:%M:%S'
+    )
 
-    @classmethod
-    def format(cls, level: str, msg: str, symbol: str = 'BTC') -> str:
-        ts = datetime.utcnow().isoformat(timespec='milliseconds')
-        color = cls.LEVELS.get(level, cls.RESET)
-        return f"{color}[{ts}] [{symbol}] {level}: {msg}{cls.RESET}"
+    log_path = os.path.join(os.getcwd(), 'logs', 'crypto_ops.log')
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
 
-def log_trade(action: str, amount: float, price: float, pair: str = 'ETH-USDT') -> None:
-    line = CryptoFormatter.format('INFO', f"{action} {amount} @ ${price:,.2f}", pair)
-    sys.stdout.write(line + '\
-')
-    sys.stdout.flush()
+    # Rotation strategy: 5 files of 2MB to keep disk usage lean
+    file_handler = RotatingFileHandler(
+        log_path, 
+        maxBytes=2 * 1024 * 1024, 
+        backupCount=5
+    )
+    file_handler.setFormatter(formatter)
 
-def log_anomaly(metric: str, value: float, threshold: float) -> None:
-    msg = f"ANOMALY DETECTED -> {metric}={value} crossed limit {threshold}"
-    line = CryptoFormatter.format('ERROR', msg, 'WATCHDOG')
-    sys.stderr.write(line + '\
-')
-    sys.stderr.flush()
+    stream_handler = logging.StreamHandler(sys.stdout)
+    stream_handler.setFormatter(formatter)
 
-if __name__ == '__main__':
-    log_trade('BUY', 1.45, 3420.50)
-    log_anomaly('gas_price_gwei', 450.0, 100.0)
+    if not logger.handlers:
+        logger.addHandler(file_handler)
+        logger.addHandler(stream_handler)
+        
+    return logger
+
+logger = get_crypto_logger()
