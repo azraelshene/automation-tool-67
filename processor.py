@@ -1,37 +1,32 @@
-import time
-import functools
+import logging
 import random
-from typing import Callable, Any
+from typing import Any, Dict
 
-class NetworkException(Exception):
-    pass
+class CryptoCircuitBreaker:
+    def __init__(self, threshold: int = 3):
+        self.failures = 0
+        self.threshold = threshold
 
-def exponential_backoff(retries: int = 3, base_delay: float = 1.0):
-    def decorator(func: Callable):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            last_ex = None
-            for i in range(retries):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    last_ex = e
-                    sleep_time = (base_delay * (2 ** i)) + (random.random() * 0.1)
-                    time.sleep(sleep_time)
-            raise last_ex
-        return wrapper
-    return decorator
+    def process_order(self, data: Dict[str, Any]) -> Any:
+        try:
+            if not data or 'price' not in data:
+                raise ValueError('invalid payload structure')
+            
+            if random.random() < 0.2:
+                raise ConnectionError('exchange socket heartbeat timeout')
+            
+            self.failures = 0
+            return {'status': 'executed', 'id': data.get('tx_id')}
+            
+        except (ValueError, ConnectionError) as e:
+            self.failures += 1
+            logging.error(f'transaction glitch: {str(e)}')
+            
+            if self.failures >= self.threshold:
+                return {'status': 'halted', 'reason': 'circuit breaker tripped'}
+            
+            return {'status': 'retrying', 'attempt': self.failures}
 
-@exponential_backoff(retries=5)
-def fetch_crypto_price(ticker: str) -> float:
-    # Simulate volatile network state for crypto data
-    if random.random() < 0.7:
-        raise NetworkException(f"failed to reach exchange for {ticker}")
-    return 42069.69
-
-if __name__ == "__main__":
-    try:
-        price = fetch_crypto_price("BTC")
-        print(f"successfully retrieved: {price}")
-    except NetworkException as err:
-        print(f"exhausted retries: {err}")
+        except Exception as e:
+            logging.critical(f'unhandled crypto chaos: {type(e).__name__}')
+            return {'status': 'panic', 'error': 'unexpected system state'}
