@@ -1,33 +1,25 @@
-import time
-import functools
-import random
+class CryptoValidationError(Exception):
+    def __init__(self, message: str, payload: dict = None):
+        super().__init__(message)
+        self.payload = payload or {}
+        self.code = 4001
 
-class CryptoNetworkError(Exception):
-    """Base exception for automation-tool-67 network failures."""
-    pass
+class InvalidPayloadError(CryptoValidationError):
+    def __init__(self, field: str, value: Any):
+        super().__init__(f"Field '{field}' received invalid crypto payload: {value}", {"field": field, "value": value})
+        self.code = 4002
 
-def retry_with_jitter(retries=3, backoff=1.0):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            attempts = 0
-            while attempts < retries:
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    attempts += 1
-                    if attempts == retries:
-                        raise CryptoNetworkError(f"Failed after {retries} attempts: {e}")
-                    wait = (backoff * (2 ** (attempts - 1))) + random.uniform(0, 0.1)
-                    time.sleep(wait)
-        return wrapper
-    return decorator
+class InsufficientLiquidityError(CryptoValidationError):
+    def __init__(self, pair: str, required: float):
+        super().__init__(f"Liquidity drop detected on {pair} for threshold {required}", {"pair": pair, "required": required})
+        self.code = 4003
 
-def fail_gracefully(func):
-    @functools.wraps(func)
-    def wrapper(*args, **kwargs):
-        try:
-            return func(*args, **kwargs)
-        except CryptoNetworkError as e:
-            return {'status': 'error', 'msg': str(e), 'recovered': False}
-    return wrapper
+class ChainExecutionError(CryptoValidationError):
+    def __init__(self, tx_hash: str, reason: str):
+        super().__init__(f"Transaction execution halted [{tx_hash}]: {reason}", {"tx_hash": tx_hash, "reason": reason})
+        self.code = 4004
+
+class OracleDesyncError(CryptoValidationError):
+    def __init__(self, asset: str, deviation: float):
+        super().__init__(f"Price oracle desync on {asset} with {deviation}% drift", {"asset": asset, "deviation": deviation})
+        self.code = 4005
