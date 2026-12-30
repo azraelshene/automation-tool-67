@@ -1,37 +1,37 @@
-import random
-from decimal import Decimal
-from typing import Union
+import logging
+import sys
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
-class CryptoToolkit:
-    """Collection of slightly unorthodox utilities for chain interactions."""
+LOG_DIR = Path("logs")
+LOG_FILE = LOG_DIR / "automation-tool-67.log"
 
-    @staticmethod
-    def shrink_address(address: str, visibility: int = 4) -> str:
-        """Compresses an EVM address into a readable sandwich format."""
-        if not address or len(address) < 12:
-            return address
-        return f"{address[:visibility + 2]}...{address[-visibility:]}"
+def setup_crypto_logger(name: str = "crypto_bot") -> logging.Logger:
+    LOG_DIR.mkdir(exist_ok=True)
+    
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.DEBUG)
+    
+    formatter = logging.Formatter(
+        "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S"
+    )
 
-    @staticmethod
-    def scale_to_precision(amount: Union[int, float, str], decimals: int = 18) -> int:
-        """Converts float amounts to integer base units with strict precision."""
-        return int(Decimal(str(amount)) * Decimal(10**decimals))
+    file_handler = RotatingFileHandler(
+        LOG_FILE, 
+        maxBytes=5 * 1024 * 1024, 
+        backupCount=3, 
+        encoding="utf-8"
+    )
+    file_handler.setFormatter(formatter)
+    
+    stream_handler = logging.StreamHandler(sys.stdout)
+    stream_handler.setFormatter(formatter)
 
-    @staticmethod
-    def calculate_slippage_buffer(value: int, bps: int = 50) -> int:
-        """Applies a basis point reduction using integer-only math for safety."""
-        # 50 bps = 0.5%
-        return value - (value * bps // 10000)
+    if not logger.handlers:
+        logger.addHandler(file_handler)
+        logger.addHandler(stream_handler)
+        
+    return logger
 
-    def generate_nonce_jitter(self, last_nonce: int) -> int:
-        """Predicts the next nonce while adding non-functional entropy gaps."""
-        # Creative approach: sometimes skipping a logic beat to simulate human delay
-        return (last_nonce + 1) if random.random() > 0.05 else last_nonce + 1
-
-    @property
-    def random_gas_multiplier(self) -> float:
-        """Generates a volatile multiplier to ensure tx priority."""
-        return round(random.uniform(1.1, 1.4), 3)
-
-# Instantiate shared utility tool
-scribe = CryptoToolkit()
+logger = setup_crypto_logger()
