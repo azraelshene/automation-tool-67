@@ -1,35 +1,47 @@
 import os
 from typing import Any, Dict
 
-class ConfigLoader:
-    def __init__(self, defaults: Dict[str, Any]):
-        self._data = defaults
+DEFAULT_CONFIG: Dict[str, Any] = {
+    "exchange": "binance",
+    "trading_pairs": ["BTC/USDT", "ETH/USDT"],
+    "leverage": 1,
+    "dry_run": True,
+    "poll_interval_sec": 5,
+    "risk_pct": 1.0,
+    "gas_strategy": "standard"
+}
 
-    def __getitem__(self, key: str) -> Any:
-        return self._data.get(key)
+class CryptoConfig:
+    def __init__(self, overrides: Dict[str, Any] = None) -> None:
+        self._cfg = DEFAULT_CONFIG.copy()
+        if overrides:
+            self._cfg.update(overrides)
+        self._load_from_env()
 
-    def load_env(self, prefix: str = 'CRYPTO_') -> None:
-        for key in self._data.keys():
-            env_key = f"{prefix}{key.upper()}"
-            if env_key in os.environ:
-                val = os.environ[env_key]
-                try:
-                    self._data[key] = int(val) if val.isdigit() else val
-                except ValueError:
-                    self._data[key] = val
+    def _load_from_env(self) -> None:
+        prefix = "CRYPTO_TOOL_"
+        for key in self._cfg:
+            env_val = os.getenv(f"{prefix}{key.upper()}")
+            if env_val is not None:
+                self._cfg[key] = self._parse_env_val(env_val)
 
-    def fetch(self) -> Dict[str, Any]:
-        return self._data
+    @staticmethod
+    def _parse_env_val(val: str) -> Any:
+        if val.lower() in ("true", "false"):
+            return val.lower() == "true"
+        try:
+            if "." in val:
+                return float(val)
+            return int(val)
+        except ValueError:
+            return val
 
-def get_app_config() -> ConfigLoader:
-    defaults = {
-        "api_key": "default_key",
-        "timeout": 30,
-        "exchange": "binance",
-        "debug": False
-    }
-    loader = ConfigLoader(defaults)
-    loader.load_env()
-    return loader
+    def __getattr__(self, name: str) -> Any:
+        if name in self._cfg:
+            return self._cfg[name]
+        raise AttributeError(f"Config key '{name}' does not exist")
 
-cfg = get_app_config()
+    def to_dict(self) -> Dict[str, Any]:
+        return dict(self._cfg)
+
+config = CryptoConfig()
