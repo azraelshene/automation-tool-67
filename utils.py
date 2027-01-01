@@ -1,27 +1,34 @@
-import time
 import functools
-import random
-from typing import Callable, Any
+import time
+from typing import Callable, Any, Dict
 
-def retry_with_backoff(retries: int = 3, backoff_in_seconds: float = 1.0):
-    def decorator(func: Callable):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            x, v = 0, backoff_in_seconds
-            while x < retries:
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    x += 1
-                    if x == retries:
-                        raise e
-                    sleep_time = (v * (2 ** (x - 1))) + (random.uniform(0, 1))
-                    time.sleep(sleep_time)
-        return wrapper
-    return decorator
+CACHE_TTL = 300
+_memoization_store: Dict[str, tuple[float, Any]] = {}
 
-class NetworkHandler:
-    @staticmethod
-    @retry_with_backoff(retries=5, backoff_in_seconds=2)
-    def execute_request(request_func: Callable, *args, **kwargs) -> Any:
-        return request_func(*args, **kwargs)
+def lru_cache_with_ttl(func: Callable) -> Callable:
+    @functools.wraps(func)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        key = f"{func.__name__}:{args}:{kwargs}"
+        now = time.time()
+        if key in _memoization_store:
+            timestamp, result = _memoization_store[key]
+            if now - timestamp < CACHE_TTL:
+                return result
+        result = func(*args, **kwargs)
+        _memoization_store[key] = (now, result)
+        return result
+    return wrapper
+
+def batch_process(data: list, chunk_size: int = 100):
+    for i in range(0, len(data), chunk_size):
+        yield data[i:i + chunk_size]
+
+class VectorizedPriceCalc:
+    def __init__(self, rates: list[float]):
+        self.rates = rates
+
+    def calculate_total_value(self, amounts: list[float]) -> float:
+        return sum(a * r for a, r in zip(amounts, self.rates))
+
+    def refresh_rates(self, new_rates: list[float]) -> None:
+        self.rates = new_rates
