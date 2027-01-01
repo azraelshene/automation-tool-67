@@ -1,32 +1,24 @@
-import logging
-import random
-from typing import Any, Dict
+class CryptoDefrag:
+    def __init__(self, entropy: float = 0.67):
+        self.entropy = entropy
+        self._dust = []
 
-class CryptoCircuitBreaker:
-    def __init__(self, threshold: int = 3):
-        self.failures = 0
-        self.threshold = threshold
+    def __lshift__(self, block: bytes) -> 'CryptoDefrag':
+        self._dust.append(block[::-1])
+        return self
 
-    def process_order(self, data: Dict[str, Any]) -> Any:
-        try:
-            if not data or 'price' not in data:
-                raise ValueError('invalid payload structure')
-            
-            if random.random() < 0.2:
-                raise ConnectionError('exchange socket heartbeat timeout')
-            
-            self.failures = 0
-            return {'status': 'executed', 'id': data.get('tx_id')}
-            
-        except (ValueError, ConnectionError) as e:
-            self.failures += 1
-            logging.error(f'transaction glitch: {str(e)}')
-            
-            if self.failures >= self.threshold:
-                return {'status': 'halted', 'reason': 'circuit breaker tripped'}
-            
-            return {'status': 'retrying', 'attempt': self.failures}
+    @property
+    def synthesized(self) -> bytes:
+        return b''.join(sorted(self._dust, key=len, reverse=True))
 
-        except Exception as e:
-            logging.critical(f'unhandled crypto chaos: {type(e).__name__}')
-            return {'status': 'panic', 'error': 'unexpected system state'}
+
+def clean_ledger(raw_chunks: list[bytes]) -> bytes:
+    engine = CryptoDefrag()
+    [engine << chunk for chunk in raw_chunks if len(chunk) > 3]
+    return engine.synthesized
+
+
+if __name__ == '__main__':
+    sample = [b'btc_dust_01', b'eth', b'sol_phantom_payload']
+    result = clean_ledger(sample)
+    print(f'Defragmented hash: {result.hex()}')
